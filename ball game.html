@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>the thing i do when iam bored</title>
+
+<style>
+body {
+    margin: 0;
+    background: #000000;
+    overflow: hidden;
+}
+
+canvas {
+    display: block;
+    margin: auto;
+    background: #000000;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game" width="1000" height="1000"></canvas>
+
+<script>
+//tab log
+const link = document.createElement("link");
+link.rel = "icon";
+link.type = "image/png";
+link.href = "Mace.png";
+document.head.appendChild(link);
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const keys=new Set();
+addEventListener('keydown',e=>keys.add(e.code));
+addEventListener('keyup',e=>keys.delete(e.code));
+let ch = prompt("how many targets");
+
+
+const maceImg = new Image();
+maceImg.src = "Mace.png"
+
+let particles = [];
+const box = {
+    x: 0,
+    y: 0,
+    w: canvas.width,
+    h: canvas.height
+};
+
+const player = [];
+for (let i = 0; i < 1; i++){
+  player.push({
+    x: canvas.width/2,
+    y: canvas.height/2,
+    w: 40,
+    h: 40, 
+    vx: 0,
+    vy: 0,
+    accel: 1200
+  });
+}
+
+const target = [];
+for (let i = 0; i < Number(ch); i++){
+  target.push({
+    x: box.x + (i * 80),
+    y: box.y + (i * 80),
+    w: 40,  // 40 orginal
+    h: 40,  // 40 orginall
+    vx: 0,
+    vy: 0,
+    hitTimer: 0,
+    health: 10,
+    el: null,
+    id: 1+i,
+  });
+}
+//checks for overlapping
+function overlap(a, b) {
+    return (
+        a.x < b.x || 
+        a.x + a.w > b.x + b.w || 
+        a.y < b.y || 
+        a.y + a.h > b.y + b.h
+    );
+}
+
+function over(a, b) {
+    return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+    );
+}
+
+let speed = 800;
+
+//spawn partcikes type s
+function spawnParticles(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+        particles.push({ x, y, vx: (Math.random() - 0.5) * 200, vy: (Math.random() - 0.5) * -200, life: 0.5, color});
+      }
+}
+
+// Random starting direction
+for (const t of target){
+  let angle = Math.random() * Math.PI * 2;
+
+  t.vx = Math.cos(angle) * speed;
+  t.vy = Math.sin(angle) * speed;
+}
+//collides
+function handleCollisions() {
+  for (let i = 0; i < target.length; i++) {
+    for (let j = i + 1; j < target.length; j++) {
+      const a = target[i];
+      const b = target[j];
+
+      if (!over(a, b)) {
+        continue;
+      }
+      const ax = a.x + a.w / 2;
+      const ay = a.y + a.h / 2;
+      const bx = b.x + b.w / 2;
+      const by = b.y + b.h / 2;
+      
+      const dx = ax - bx;
+      const dy = ay - by;
+
+      const overlapX = (a.w / 2 + b.w / 2) - Math.abs(dx);
+      const overlapY = (a.h / 2 + b.h / 2) - Math.abs(dy);
+
+      if (overlapX < overlapY) {
+        // Separate cubes horizontally
+        if (dx > 0) {
+          a.x += overlapX / 2;
+          b.x -= overlapX / 2;
+        } else {
+          a.x -= overlapX / 2;
+          b.x += overlapX / 2;
+        }
+        const temp = a.vx;
+        a.vx = b.vx;
+        b.vx = temp;
+
+      } else {
+        if (dy > 0) {
+          a.y += overlapY / 2;
+          b.y -= overlapY / 2;
+        } else {
+          a.y -= overlapY / 2;
+          b.y += overlapY / 2;
+        }
+        const temp = a.vy;
+        a.vy = b.vy;                
+        b.vy = temp;
+      }
+    }
+  }
+}
+
+
+//over shit for random cubos (homo cubes)
+function rotateVelocity(t) {
+    // boing ness fior rotation sdevice
+    const amount = (Math.random() - 0.5) * 0.15;
+
+    const cos = Math.cos(amount);
+    const sin = Math.sin(amount);
+
+    const vx = t.vx;
+    const vy = t.vy;
+    t.vx = vx * cos - vy * sin;
+    t.vy = vx * sin + vy * cos;
+}
+
+// boingb boing
+function bounce(t) {
+    rotateVelocity(t);
+
+    // Tiny speed boost
+    t.vx *= 1.005;
+    t.vy *= 1.005;
+
+    // max sped
+    const maxSpeed = 350;
+    const currentSpeed = Math.hypot(t.vx, t.vy);
+
+    if (currentSpeed > maxSpeed) {
+        t.vx = t.vx / currentSpeed * maxSpeed;
+        t.vy = t.vy / currentSpeed * maxSpeed;
+    }
+}
+
+//over lapp for traget
+function rectsOverlap(a, b) {
+    return !(a.x + a.w <= b.x || a.x >= b.x + b.w || a.y + a.h <= b.y || a.y >= b.y + b.h);
+}
+//moves the player
+function move(p, dt){
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+}
+
+//updatews
+function update(dt) {
+    const right = keys.has('KeyA');
+    const left = keys.has('KeyD');
+    const up = keys.has('KeyW');
+    const down = keys.has('KeyS');
+    for (const p of player){
+        if (right){
+            p.vx -= p.accel*dt;
+        }
+        if (left){
+            p.vx += p.accel*dt;
+        }
+        if (up){
+            p.vy -= p.accel*dt;
+        }else{
+            p.vy += 25;
+        }
+        if (down){
+            p.vy += p.accel*dt;
+        }
+        move(p, dt);
+        let OverLapLeft = p.x - box.x;
+        let OverLapRight = (box.x + box.w) - (p.x + p.w);
+        let OverLapTop = p.y - box.y;
+        let OverLapBottom = (box.y + box.h) - (p.y + p.h);
+
+        //tagert over lap and kill functio
+        if (keys.has('Space')) {
+            for (const t of target) {
+                if (rectsOverlap(p, t)) {
+                    spawnParticles(p.x + 15, p.y + 15, "#ffffff", 15);
+                    t.health -= 2; 
+                    p.vy = -600;  
+                }
+            }
+        }
+
+        //border overlap
+        if (overlap(p, box)){
+
+            let minOverLap = Math.min(
+                OverLapLeft,
+                OverLapRight,
+                OverLapTop,
+                OverLapBottom
+            );
+            if (minOverLap === OverLapLeft) {
+                p.x += box.x + 8;
+                p.vx=0;
+            } else if (minOverLap === OverLapRight) {
+                p.x -= box.x + 8;
+                p.vx=0;
+            }
+            if (minOverLap === OverLapTop) {
+                p.y -= box.y - 8;
+                p.vy=0;
+            } else if (minOverLap === OverLapBottom) {
+                p.y += box.y - 8;
+                p.vy=0;
+          }
+        }
+    }  
+    
+    //tageet suff
+    for (let i = 0; i < target.length; i++){
+        const p = target[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        if (p.x < box.x) {
+            p.x = box.x;
+            p.vx *= -1;
+            bounce(p);
+        }
+
+        if (p.x + p.w > box.x + box.w) {
+            p.x = box.x + box.w - p.w;
+            p.vx *= -1;
+            bounce(p);
+        }
+
+        if (p.y < box.y) {
+            p.y = box.y;
+            p.vy *= -1;
+            bounce(p);
+        }
+
+        if (p.y + p.h > box.y + box.h) {
+            p.y = box.y + box.h - p.h;
+            p.vy *= -1;
+            bounce(p);
+        }
+        handleCollisions();
+        if (p.health <= 0){
+            target.splice(i, 1);
+        }
+        if (target.length <= 1){
+            document.title = "Winner: cube " + p.id;
+        }
+    }
+
+    //update particles
+    for (const p of particles) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 2000 * 0.3 * dt;
+        p.life -= dt;
+    }
+    particles = particles.filter(p => p.life > 0);
+}
+
+//draws every thing
+function draw() {
+    //clears screen
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    //makes the colour white
+    ctx.fillStyle = "yellow";
+    //draws player
+    for (const p of player){
+        ctx.fillRect(
+            p.x,
+            p.y,
+            p.w,
+            p.h
+        );
+        ctx.drawImage(maceImg, p.x+30, p.y+10, 40, 40);
+    }
+    //target
+    for (const t of target){
+        if (t.health >= 10){
+            ctx.fillStyle="#8dde37";
+        }else if (t.health <= 6 && t.health >= 3 ){
+            ctx.fillStyle="#ff9500";
+        }else{
+            ctx.fillStyle="#ff0d00";
+        }
+        ctx.fillRect(t.x, t.y, t.w, t.h);
+    }
+
+    //hit particles
+    for (const p of particles) {
+        ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 4, 4);
+    }
+
+    //border
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(
+        box.x,
+        box.y,
+        box.w,
+        box.h
+    );
+}
+
+// loops every thing
+let last = performance.now();
+
+function loop(now) {
+
+    const dt = Math.min(
+        0.033,
+        (now - last) / 1000
+    );
+
+    last = now;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+
+</script>
+
+</body>
+</html>
